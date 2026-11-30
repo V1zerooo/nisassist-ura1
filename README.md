@@ -1,100 +1,113 @@
 # NISAssist.URA
 
-**NISAssist.URA** is a full-stack student feedback and request-management web application for **Nazarbayev Intellectual School in Uralsk (NIS Uralsk)**. It allows students to submit campus facility reports or school-improvement suggestions anonymously, follow progress from any device using a private tracking code, and lets authorized school moderators review, reply to, and update request statuses through a protected dashboard.
+**NISAssist.URA** is a full-stack anonymous student feedback and campus issue-tracking web application built for **Nazarbayev Intellectual School in Uralsk (NIS Uralsk)**. Students can report campus facility issues or improvement ideas without creating an account, track progress privately with a random tracking code, and receive official updates from school moderators through a protected dashboard.
 
 ---
 
-## Purpose of the Application
+## Project Overview
 
-Students frequently notice maintenance issues (broken equipment, missing classroom supplies, cafeteria bottlenecks) or have practical campus ideas, but often lack a low-friction, trustworthy channel to report them and see whether action was taken. **NISAssist.URA** solves this by:
+Students regularly spot everyday campus issues—such as faulty classroom equipment, supply shortages, or cafeteria bottlenecks—but may hesitate to report them if a tool requires personal logins or exposes submissions publicly. **NISAssist.URA** addresses this with three design principles:
 
-- Removing login barriers and personal name fields so students feel comfortable reporting real issues honestly.
-- Giving each submission an unpredictable tracking code for private progress checks without exposing other students' reports.
-- Giving school moderators a centralized, password-protected workspace to track open issues and publish official replies or rejection reasons.
-
----
-
-## Main Student Features
-
-- **Anonymous Submission (`/`):**
-  - No registration, login, or student name required.
-  - Five structured categories: `Equipment`, `Classroom`, `Cafeteria`, `Idea`, and `Other`.
-  - Optional `Room` field (up to 60 characters) and required `Description` (up to 1,000 characters with a live character counter), validated on both client and server.
-  - Displays a confirmation screen with a random tracking code (`URA-XXXX-XXXX`), one-click copy button, and direct link to the tracking page.
-- **Private Single-Request Tracking (`/track`):**
-  - Looks up one request at a time by tracking code (`URA-XXXX-XXXX`, case-insensitive input normalized on the server).
-  - Never displays a public feed or list of other students' requests.
-  - Shows current status (`New`, `In progress`, `Resolved`, `Rejected`), category, room, timestamps, moderator reply, mandatory rejection reason (when rejected), and a chronological status timeline.
-- **Multilingual Interface:**
-  - English (`EN`) by default with instant switching to Kazakh (`KZ`) and Russian (`RU`) across all pages.
-- **Server-Side Spam Protection:**
-  - Enforces a maximum of **3 submissions per device per rolling 60 minutes** on the server using an `HttpOnly` device cookie (`nis_device_id`) and an atomic PostgreSQL transaction.
+- **Anonymous submission:** No student accounts, logins, or name fields.
+- **Private lookup:** Each submission receives an unpredictable `URA-XXXX-XXXX` code for single-record status checks rather than a public issue feed.
+- **Accountable moderation:** School staff manage requests in `/admin`, post official replies, and provide required reasons when rejecting requests.
 
 ---
 
-## Moderator Dashboard Features (`/admin`)
+## Features
 
-- **Protected Authentication:**
-  - Server-side password verification using `MODERATOR_PASSWORD` (constant-time SHA-256 digest comparison), or a one-time first-run `scrypt` setup if `MODERATOR_PASSWORD` is unset.
-  - Issues signed `HttpOnly` session cookies (`nis_admin_session`) backed by the `admin_sessions` PostgreSQL table and revoked immediately on logout.
-- **Queue Overview & Filtering:**
-  - Live summary counters for `Total`, `New`, `In progress`, `Resolved`, and `Rejected`.
-  - Filter tabs by status, tracking code search, and a detail inspection drawer.
-- **Strict Workflow & Accountability:**
-  - Enforces valid status transitions on the server: `NEW → IN_PROGRESS`, `IN_PROGRESS → RESOLVED`, and `IN_PROGRESS → REJECTED`.
-  - Supports public moderator replies (up to 2,000 characters).
-  - Rejecting a request requires a non-empty rejection reason (up to 1,000 characters) validated on both client and server, with a confirmation dialog before committing status updates.
+### Student Experience (`/` and `/track`)
+- **Anonymous Submission (`/`):** Structured categories (`Equipment`, `Classroom`, `Cafeteria`, `Idea`, `Other`), an optional `Room` field (up to 60 characters), and a required `Description` (up to 1,000 characters) validated on both client and server.
+- **Instant Tracking Code:** Confirmation screen displays the generated `URA-XXXX-XXXX` code, one-click clipboard copy, and a direct link to `/track?code=...`.
+- **Single-Request Tracking (`/track`):** Case-insensitive lookup by exact tracking code showing status (`New`, `In progress`, `Resolved`, `Rejected`), room, timestamps, moderator reply, rejection reason (when applicable), and chronological status history.
+- **Multilingual UI:** Default English (`EN`) with instant switching to Kazakh (`KZ`) and Russian (`RU`) across all views.
 
----
-
-## Technology Stack Actually Used
-
-- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`, `motion`
-- **Backend:** Node.js (v22+), Express 4 (`express`), `cookie-parser`, `dotenv`, `tsx` (development & test runner)
-- **Database:** Neon Serverless PostgreSQL (`@neondatabase/serverless`)
-- **Testing & Verification:** Node.js built-in test runner (`node:test`, `node:assert/strict`) and TypeScript (`tsc --noEmit`)
-
-*(Legacy Firebase configuration files and the unused `firebase-admin` dependency from an earlier stage remain in the repository untouched and are not used by the application runtime.)*
+### Moderator Dashboard (`/admin`)
+- **Protected Access:** Server-side login using `MODERATOR_PASSWORD` (or a one-time first-run setup if unset) backed by database-persisted sessions.
+- **Queue Overview & Filtering:** Live status counters (`Total`, `New`, `In progress`, `Resolved`, `Rejected`), status filter tabs, tracking-code search, and a detail inspection drawer.
+- **Controlled Workflow:** Transitions follow `NEW → IN_PROGRESS → RESOLVED | REJECTED`, with support for public moderator replies (up to 2,000 characters), mandatory rejection reasons on `REJECTED`, and confirmation dialogs before saving changes.
 
 ---
 
-## Neon PostgreSQL Architecture
+## Architecture & Technology Stack
 
-All persistence runs through `NeonRequestStore` in `server/store.ts`, using `@neondatabase/serverless` WebSocket `Pool` connections over TLS (port `443`) so interactive multi-statement transactions and row-level locking work reliably. Every SQL query uses parameterized `$1, $2, ...` bindings.
+The application runs as a single-origin TypeScript service (`server.ts`) that mounts Express `/api/*` routes alongside Vite middleware in development or serves the built `dist/` bundle in production.
 
-### Tables (auto-initialized inside `pg_advisory_xact_lock(286900)`)
+- **Frontend:** React 19, TypeScript, Vite 8, Tailwind CSS v4 (`@tailwindcss/vite`), `lucide-react`
+- **Backend:** Node.js (v22+), Express 4 (`express`), `cookie-parser`, `dotenv`, `tsx`
+- **Database:** Neon Serverless PostgreSQL (`@neondatabase/serverless` WebSocket `Pool`)
+- **Testing & Type-Checking:** Node.js built-in test runner (`node:test`, `node:assert/strict` via `tsx --test`) and TypeScript (`tsc --noEmit`)
 
-1. **`requests`**
-   - `public_code` (`TEXT PRIMARY KEY`), `category`, `description`, `room`, `status`, `moderator_reply`, `rejection_reason`, `created_at` (`TIMESTAMPTZ`), `updated_at` (`TIMESTAMPTZ`), `status_history` (`JSONB`).
-2. **`rate_limits`**
-   - `device_hash` (`TEXT PRIMARY KEY` — HMAC-SHA256 hash of `nis_device_id` cookie), `timestamps` (`JSONB` array of active epoch-ms timestamps within the rolling 60-minute window), `updated_at` (`TIMESTAMPTZ`).
-3. **`admin_sessions`**
-   - `token_hash` (`TEXT PRIMARY KEY` — SHA-256 hash of the signed session cookie), `created_at` (`TIMESTAMPTZ`), `expires_at` (`TIMESTAMPTZ`).
-4. **`admin_config`**
-   - `id` (`TEXT PRIMARY KEY`), `password_hash`, `salt`, `updated_at` — used only as a first-run `scrypt` fallback if `MODERATOR_PASSWORD` is not configured in server secrets.
+### Project Structure & API Surface
+- `src/` — React pages (`SubmitPage`, `TrackPage`, `AdminPage`), shared UI components, `i18n.ts` (`EN`/`KZ`/`RU`), and `api.ts` client.
+- `server/` — Express app (`app.ts`), crypto/cookie utilities (`security.ts`), `NeonRequestStore` (`store.ts`), and 10 fictional seed records (`seedData.ts`).
+- `shared/types.ts` — Shared validation, workflow transition rules, and TypeScript interfaces.
+- `tests/` — Offline API/concurrency test suite (`api.test.ts`) and live Neon verification script (`neon.verify.ts`).
+- **Endpoints:** `GET /api/health`, `POST /api/requests`, `GET /api/requests/track/:code`, `GET /api/admin/session`, `POST /api/admin/setup`, `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/requests`, `PATCH /api/admin/requests/:code`.
 
-### Key Transactional Flows
-
-- **One-Time Seed (`seedIfEmpty()`):** Acquires `pg_advisory_xact_lock(286901)` and inserts **10 fictional test requests** (`3 NEW`, `3 IN_PROGRESS`, `2 RESOLVED`, `2 REJECTED`) once when `requests` is empty.
-- **Atomic Submission + Rate Limit (`submitRequestWithRateLimit()`):** Runs `BEGIN` → `INSERT INTO rate_limits ... ON CONFLICT DO NOTHING` → `SELECT timestamps ... FOR UPDATE` → rolling 60-minute window check (`< 3`) → collision-free tracking code check → `UPDATE rate_limits` + `INSERT INTO requests` → `COMMIT`. Concurrent requests from the same device serialize at the row lock, preventing race conditions.
-- **Atomic Moderator Update (`updateRequestByModerator()`):** Runs `BEGIN` → `SELECT ... FROM requests WHERE public_code = $1 FOR UPDATE` → workflow & rejection-reason validation → `UPDATE requests` → `COMMIT`.
+*(Unused legacy Firebase configuration/rule files and the `firebase-admin` dependency from an earlier prototype stage remain in the repository untouched and are not used by the runtime application.)*
 
 ---
 
-## Required Environment Variables
+## Database
 
-Create a local `.env` file from `.env.example` (`.gitignore` excludes `.env*` files except `.env.example`; never commit real secrets or prefix server secrets with `VITE_`).
+All persistence is handled by `NeonRequestStore` (`server/store.ts`) over `@neondatabase/serverless` WebSocket `Pool` connections using parameterized SQL queries (`$1, $2, ...`). On startup, `ensureSchema()` initializes four tables inside `pg_advisory_xact_lock(286900)`:
 
-| Variable | Required | Placeholder / Example | Purpose |
-| --- | --- | --- | --- |
-| `DATABASE_URL` | **Required** | `""` | Neon PostgreSQL connection string (`postgresql://user:password@host/dbname?sslmode=require`) |
-| `MODERATOR_PASSWORD` | **Required** | `""` | Secret password for `/admin` moderator sign-in |
-| `SESSION_SECRET` | **Required** | `""` | 32+ byte random hex string used to sign moderator session cookies across restarts |
-| `RATE_LIMIT_SECRET` | **Required** | `""` | 32+ byte random hex string used for HMAC-SHA256 hashing of device rate-limit cookies |
-| `PORT` | Optional | `3000` | HTTP port Express listens on (defaults to `3000`) |
-| `APP_URL` | Optional | `"MY_APP_URL"` | Public app URL injected by hosting platform |
+| Table | Purpose |
+| --- | --- |
+| `requests` | Stores submissions (`public_code` PK, `category`, `description`, `room`, `status`, `moderator_reply`, `rejection_reason`, `created_at`, `updated_at`, `status_history` `JSONB`), indexed on `created_at DESC`. |
+| `rate_limits` | Tracks active submission timestamps (`timestamps` `JSONB`) per HMAC-hashed device identifier (`device_hash` PK). |
+| `admin_sessions` | Persists active moderator session token hashes (`token_hash` PK, `expires_at` indexed) across server restarts. |
+| `admin_config` | Stores a one-time fallback salted `scrypt` credential (`id` PK) only when `MODERATOR_PASSWORD` is not set. |
 
-Generate random 32-byte hex secrets locally:
+When `requests` is empty, `seedIfEmpty()` acquires `pg_advisory_xact_lock(286901)` and inserts **10 fictional sample requests** (`3 NEW`, `3 IN_PROGRESS`, `2 RESOLVED`, `2 REJECTED`).
+
+---
+
+## Security & Privacy
+
+- **Tracking Codes (`URA-XXXX-XXXX`) & Privacy:** Codes are generated server-side via `crypto.randomBytes(8)` using an unambiguous 30-character alphabet (`23456789ABCDEFGHJKLMNPQRSTUVWXYZ`, omitting `0/O/1/I`) and checked for uniqueness inside the submission transaction (up to 5 retries). Lookups accept only normalized `PUBLIC_CODE_REGEX` strings and return a single matching record; no public feed or student identity data is stored or exposed.
+- **Moderator Authentication & Persistent Sessions:** `MODERATOR_PASSWORD` is verified server-side with SHA-256 constant-time comparison (`crypto.timingSafeEqual`); if omitted, `/api/admin/setup` allows a single fallback setup using 16-byte salted `scrypt` (64-byte key). Login issues an 8-hour `nis_admin_session` token signed with `HMAC-SHA256` (`SESSION_SECRET`), whose SHA-256 hash is stored in `admin_sessions`, checked on every `/api/admin/*` request, and deleted on logout.
+- **Cookies, CSRF & Request Limits:** Device and admin cookies use `HttpOnly` and `Path=/` (`Secure; SameSite=None; Partitioned` over HTTPS/production; `SameSite=Lax` over local HTTP). Mutating `/api/*` routes (`POST`, `PATCH`, `PUT`, `DELETE`) enforce a same-origin / `X-Requested-With` guard, and JSON payloads are capped at `64kb`.
+- **Atomic Rate Limiting & Race-Condition Protection:** `submitRequestWithRateLimit()` caps submissions at **3 per device per rolling 60 minutes** using an `HttpOnly` 30-day `nis_device_id` cookie HMAC-hashed with `RATE_LIMIT_SECRET`. Inside a PostgreSQL transaction (`BEGIN`), it executes `INSERT ... ON CONFLICT DO NOTHING` followed by `SELECT ... FOR UPDATE` on `rate_limits`, serializing concurrent requests from the same device before validating the rolling window, allocating the tracking code, updating timestamps, and inserting into `requests` (`COMMIT`).
+- **Workflow & Rejection Enforcement:** `updateRequestByModerator()` locks the row with `SELECT ... FOR UPDATE`, restricts transitions to `NEW → IN_PROGRESS → RESOLVED | REJECTED` (locking terminal states), and rejects any `REJECTED` update lacking a non-empty `rejectionReason` (up to 1,000 characters).
+
+---
+
+## Getting Started
+
+### Prerequisites
+- Node.js 22+
+- A Neon PostgreSQL database connection string
+
+### Local Setup
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Create a local environment file from the template
+cp .env.example .env
+
+# 3. Start Express API + Vite dev middleware on http://localhost:3000
+npm run dev
+```
+
+### Environment Variables
+
+Configure secrets in `.env` locally (ignored by `.gitignore`) or in your hosting provider's server secrets. Never expose server secrets with a `VITE_` prefix.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Required | Neon PostgreSQL connection string (`sslmode=require`) |
+| `MODERATOR_PASSWORD` | Required | Password for `/admin` moderator sign-in |
+| `SESSION_SECRET` | Required | 32+ byte random hex secret for signing `nis_admin_session` cookies |
+| `RATE_LIMIT_SECRET` | Required | 32+ byte random hex secret for HMAC hashing of `nis_device_id` |
+| `PORT` | Optional | HTTP port for Express (defaults to `3000`) |
+| `NODE_ENV` | Optional | Set to `production` to serve built `dist/` static files |
+| `APP_URL` | Optional | Public application URL provided by the hosting environment |
+
+Generate random 32-byte hex secrets with Node.js:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -102,55 +115,39 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ---
 
-## Installation and Local Startup
+## Testing
 
 ```bash
-# 1. Install dependencies
-npm install
-
-# 2. Copy the environment template and fill in your private secrets in .env
-cp .env.example .env
-
-# 3. Start the full-stack dev server (Express API + Vite middleware on http://localhost:3000)
-npm run dev
-```
-
-Open `http://localhost:3000` in your browser.
-
----
-
-## Testing Instructions
-
-```bash
-# Run automated unit and transactional PostgreSQL store tests (offline, 9 tests)
+# Run offline API, validation, concurrency, and PostgreSQL transaction tests
 npm test
 
-# Type-check all frontend, shared, and server TypeScript code
+# Type-check client, shared, and server TypeScript code
 npm run lint
 
-# Run live end-to-end verification against a Neon database (requires DATABASE_URL and MODERATOR_PASSWORD in shell env)
+# Optional: run live end-to-end verification against Neon PostgreSQL
+# (requires DATABASE_URL and MODERATOR_PASSWORD in your shell environment)
 npm run verify:neon
 ```
 
-Note: `npm test` runs offline against `InMemoryTestStore` and a transactional PostgreSQL pool test double (`tests/api.test.ts`), so it safely tests concurrency, validation, rate limiting, and session persistence without mutating live database data.
+`npm test` executes `tests/api.test.ts` offline against `InMemoryTestStore` and a transactional PostgreSQL pool test double, verifying input validation, rate limits, concurrent burst handling, workflow state rules, and session persistence without mutating live Neon data.
 
 ---
 
-## Deployment Instructions
+## Deployment
 
 1. Build the production frontend bundle into `dist/`:
    ```bash
    npm run build
    ```
-2. Configure `DATABASE_URL`, `MODERATOR_PASSWORD`, `SESSION_SECRET`, and `RATE_LIMIT_SECRET` in your hosting provider's server environment secrets (never in client-side variables), along with `NODE_ENV=production`.
-3. Start the production Express server (`node server.ts`):
+2. Set `DATABASE_URL`, `MODERATOR_PASSWORD`, `SESSION_SECRET`, `RATE_LIMIT_SECRET`, and `NODE_ENV=production` in your hosting platform's server environment secrets.
+3. Start the production server (`node server.ts`):
    ```bash
    npm start
    ```
 
 ---
 
-## Honest AI Usage Disclosure
+## AI Usage Disclosure
 
-- **Author's Decisions, Setup & Verification:** The project concept for NIS Uralsk, product requirements, privacy rules, tracking code design, rate-limiting strategy, database migration choice (Neon Free Tier PostgreSQL), environment secret configuration, and manual verification of the live application and moderator dashboard were decided and carried out by the project author.
-- **AI-Assisted Implementation:** Google AI Studio coding assistance was used to generate and refine the React/TypeScript frontend components, EN/KZ/RU translation tables, Express API routes, `NeonRequestStore` PostgreSQL implementation, automated tests (`tests/api.test.ts`, `tests/neon.verify.ts`), and technical documentation. All generated code and documentation were reviewed and verified against the running application before submission.
+- **AI-Assisted Implementation:** **Google AI Studio** was used to generate and iteratively refine the React/TypeScript frontend, EN/KZ/RU localization strings, Express API endpoints, `NeonRequestStore` PostgreSQL transactions, automated test suites (`tests/api.test.ts`, `tests/neon.verify.ts`), and project documentation.
+- **Author's Independent Decisions & Verification:** The project author defined the NIS Uralsk product scope and privacy requirements, made the architectural and security design decisions (choosing random `URA-XXXX-XXXX` tracking codes without user registration, a rolling 3-per-hour server-side submission limit, and Neon Serverless PostgreSQL persistence), configured environment secrets, manually tested the live application and `/admin` moderator workflow, and reviewed the generated code and documentation before submission.
