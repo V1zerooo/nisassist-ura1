@@ -1,0 +1,135 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Deny all reads and writes by default.
+    // All NISAssist.URA client interactions are routed exclusively through
+    // verified Node.js Express endpoints using server-side credentials.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable validation primitives synchronized with firebase-blueprint.json
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCategory(category) {
+      return category in ['Equipment', 'Classroom', 'Cafeteria', 'Idea', 'Other'];
+    }
+
+    function isValidStatus(status) {
+      return status in ['NEW', 'IN_PROGRESS', 'RESOLVED', 'REJECTED'];
+    }
+
+    function isValidRequest(data) {
+      return data.keys().hasAll([
+          'publicCode',
+          'category',
+          'description',
+          'status',
+          'createdAt',
+          'updatedAt',
+          'statusHistory'
+        ])
+        && data.keys().hasOnly([
+          'publicCode',
+          'category',
+          'description',
+          'room',
+          'status',
+          'moderatorReply',
+          'rejectionReason',
+          'createdAt',
+          'updatedAt',
+          'statusHistory'
+        ])
+        && data.publicCode is string
+        && data.publicCode.size() >= 12
+        && data.publicCode.size() <= 16
+        && data.publicCode.matches('^URA-[A-Z0-9]{4}-[A-Z0-9]{4}$')
+        && isValidCategory(data.category)
+        && data.description is string
+        && data.description.size() >= 1
+        && data.description.size() <= 1000
+        && (!('room' in data) || data.room == null || (data.room is string && data.room.size() <= 60))
+        && isValidStatus(data.status)
+        && (!('moderatorReply' in data) || data.moderatorReply == null || (data.moderatorReply is string && data.moderatorReply.size() <= 2000))
+        && (!('rejectionReason' in data) || data.rejectionReason == null || (data.rejectionReason is string && data.rejectionReason.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.statusHistory is list
+        && data.statusHistory.size() >= 1
+        && data.statusHistory.size() <= 20
+        && data.statusHistory[0] is map;
+    }
+
+    function isValidRateLimit(data) {
+      return data.keys().hasAll(['timestamps', 'updatedAt'])
+        && data.keys().hasOnly(['timestamps', 'updatedAt'])
+        && data.timestamps is list
+        && data.timestamps.size() <= 10
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminConfig(data) {
+      return data.keys().hasAll(['passwordHash', 'salt', 'updatedAt'])
+        && data.keys().hasOnly(['passwordHash', 'salt', 'updatedAt'])
+        && data.passwordHash is string
+        && data.passwordHash.size() > 0
+        && data.passwordHash.size() <= 256
+        && data.salt is string
+        && data.salt.size() > 0
+        && data.salt.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSession(data) {
+      return data.keys().hasAll(['tokenHash', 'createdAt', 'expiresAt'])
+        && data.keys().hasOnly(['tokenHash', 'createdAt', 'expiresAt'])
+        && data.tokenHash is string
+        && data.tokenHash.size() > 0
+        && data.tokenHash.size() <= 128
+        && data.createdAt is timestamp
+        && data.expiresAt is timestamp;
+    }
+
+    // Student requests: direct client SDK access is strictly blocked.
+    // Prevents request enumeration, status tampering, and rate-limit bypass.
+    match /requests/{publicCode} {
+      allow get, list: if false;
+      allow create: if false && isValidId(publicCode) && isValidRequest(incoming());
+      allow update: if false && isValidId(publicCode) && isValidRequest(incoming()) && incoming().publicCode == existing().publicCode;
+      allow delete: if false;
+    }
+
+    // Server-side rolling window rate limits: direct client SDK access is blocked.
+    match /rateLimits/{deviceHash} {
+      allow get, list: if false;
+      allow create, update: if false && isValidId(deviceHash) && isValidRateLimit(incoming());
+      allow delete: if false;
+    }
+
+    // Server-only moderator bootstrap credential storage: direct client SDK access is blocked.
+    match /adminConfig/{docId} {
+      allow get, list: if false;
+      allow create, update: if false && isValidId(docId) && isValidAdminConfig(incoming());
+      allow delete: if false;
+    }
+
+    // Server-only moderator session records: direct client SDK access is blocked.
+    match /adminSessions/{sessionHash} {
+      allow get, list: if false;
+      allow create, update: if false && isValidId(sessionHash) && isValidAdminSession(incoming());
+      allow delete: if false;
+    }
+  }
+}

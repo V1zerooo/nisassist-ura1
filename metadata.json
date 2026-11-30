@@ -1,0 +1,6 @@
+{
+  "name": "NISAssist.URA",
+  "description": "Student feedback and request-management platform for Nazarbayev Intellectual School in Uralsk (NIS Uralsk).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
